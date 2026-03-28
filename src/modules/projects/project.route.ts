@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { createProject, listProjects } from "./project.controller";
+import { createProject, deleteProject, listProjects } from "./project.controller";
 import { authMiddleware } from "../../middlewares/auth.middleware";
 import { tenantMiddleware } from "../../middlewares/tenant.middleware";
 import { requireRole } from "../../middlewares/rbac.middleware";
@@ -22,6 +22,14 @@ router.get(
   tenantMiddleware,
   rateLimitPerTenant,
   listProjects
+);
+
+router.delete(
+  "/",
+  authMiddleware,
+  tenantMiddleware,
+  rateLimitPerTenant,
+  deleteProject
 );
 
 export default router;

@@ -12,6 +12,16 @@ services:
       - redis
     restart: unless-stopped
 
+  worker:
+    build: .
+    command: bun run src/modules/jobs/worker.ts
+    env_file:
+      - .env
+    depends_on:
+      - redis
+    environment:
+      - REDIS_URL=redis://redis:6379  
+
   redis:
     image: redis:7-alpine
     container_name: saas-backend-redis

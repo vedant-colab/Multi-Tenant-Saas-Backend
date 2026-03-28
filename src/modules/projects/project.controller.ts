@@ -25,3 +25,15 @@ export const listProjects = asyncHandler(
         res.json(projects);
     }
 );
+
+export const deleteProject = asyncHandler(
+    async (req: Request, res: Response) => {
+        const projectId = req.body.projectId
+        const project = await service.deleteProject(
+            req.tenant!.id,
+            projectId
+        );
+
+        res.status(201).json(project);
+    }
+);

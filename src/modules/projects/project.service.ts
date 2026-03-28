@@ -1,5 +1,7 @@
 import { PLAN_LIMITS } from "../../config/plans";
 import { writeAuditLog } from "../audit/audit.service";
+import { enqueueJob } from "../jobs/queue";
+import { decrementUsage, getUsage, incrementUsage } from "../tenantUsage/tenantUsage.service";
 import { Project } from "./project.model";
 
 export async function createProject(
@@ -9,27 +11,23 @@ export async function createProject(
   name: string,
   reqMeta?: { ip?: string; userAgent?: string }
 ) {
-  // 1️⃣ Enforce plan quota
+
   const limit = PLAN_LIMITS[plan].maxProjects;
+  const used = await getUsage(tenantId, "PROJECTS")
 
-  const currentCount = await Project.countDocuments({
-    tenantId,
-    deletedAt: { $exists: false }
-  });
-
-  if (currentCount >= limit) {
-    throw new Error("Project limit reached for current plan");
+  if (used >= limit){
+    throw new Error("Project limit reached for current plant");
   }
 
-  // 2️⃣ Create project
   const project = await Project.create({
     name,
     tenantId,
     createdBy: userId
   });
 
-  // 3️⃣ Audit log (non-blocking)
-  writeAuditLog({
+  await incrementUsage(tenantId, "PROJECTS")
+
+  enqueueJob("AUDIT_LOG",{
     tenantId,
     actorId: userId,
     action: "CREATE_PROJECT",
@@ -41,7 +39,20 @@ export async function createProject(
     },
     ipAddress: reqMeta?.ip,
     userAgent: reqMeta?.userAgent
-  });
+  },3 )
+  // writeAuditLog({
+  //   tenantId,
+  //   actorId: userId,
+  //   action: "CREATE_PROJECT",
+  //   resource: "PROJECT",
+  //   resourceId: project._id.toString(),
+  //   metadata: {
+  //     name,
+  //     plan
+  //   },
+  //   ipAddress: reqMeta?.ip,
+  //   userAgent: reqMeta?.userAgent
+  // });
 
   return project;
 }
@@ -50,4 +61,24 @@ export async function listProjects(tenantId: string) {
     tenantId,
     deletedAt: { $exists: false }
   }).lean();
+}
+
+
+export async function deleteProject(
+  tenantId: string,
+  projectId: string
+) {
+  const project = await Project.findOneAndUpdate(
+    { _id: projectId, tenantId, deletedAt: { $exists: false } },
+    { deletedAt: new Date() },
+    { new: true }
+  );
+
+  if (!project) {
+    throw new Error("Project not found");
+  }
+
+  await decrementUsage(tenantId, "PROJECTS");
+
+  return project;
 }
